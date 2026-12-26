@@ -1162,6 +1162,62 @@ impl<'a> Ui<'a> {
         true
     }
 
+    /// Gambar yang mengisi penuh `rect` (center crop) dengan sudut membulat `r` piksel.
+    pub fn cover_image(
+        &mut self,
+        key: &str,
+        src: &[u8],
+        (sw, sh): (u32, u32),
+        w: u32,
+        h: u32,
+        r: f32,
+        rect: [f32; 4],
+    ) -> bool {
+        let atlas = self.atlas;
+        let found = with_cache(atlas, |c| {
+            if let Some(&uv) = c.images.get(key) {
+                return Some(uv);
+            }
+            let scale = (w as f32 / sw as f32).max(h as f32 / sh as f32);
+            let (ox, oy) = (
+                (sw as f32 * scale - w as f32) * 0.5,
+                (sh as f32 * scale - h as f32) * 0.5,
+            );
+            let mut out = Vec::with_capacity((w * h * 4) as usize);
+            for y in 0..h {
+                for x in 0..w {
+                    let sx = (((x as f32 + ox) / scale) as u32).min(sw - 1);
+                    let sy = (((y as f32 + oy) / scale) as u32).min(sh - 1);
+                    let i = ((sy * sw + sx) * 4) as usize;
+                    let mut p = [src[i], src[i + 1], src[i + 2], src[i + 3]];
+                    let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let dx = (r - px).max(px - (w as f32 - r)).max(0.0);
+                    let dy = (r - py).max(py - (h as f32 - r)).max(0.0);
+                    let cover = (r + 0.5 - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0);
+                    if dx > 0.0 && dy > 0.0 {
+                        p[3] = (f32::from(p[3]) * cover) as u8;
+                    }
+                    out.extend_from_slice(&p);
+                }
+            }
+            let uv = c.upload_rgba(atlas, w, h, out)?;
+            c.images.insert(key.to_owned(), uv);
+            Some(uv)
+        });
+        let Some(uv) = found else {
+            return false;
+        };
+        let [x, y, dw, dh] = rect;
+        let (x0, y0, x1, y1) = (
+            self.px_x(x),
+            self.px_y(y),
+            self.px_x(x + dw),
+            self.px_y(y + dh),
+        );
+        self.emit_clipped_uv(x0, y0, x1, y1, uv.u0, uv.v0, uv.u1, uv.v1, u32::MAX);
+        true
+    }
+
     /// Draw a single line of text elided to fit within `max_w` dp, inside a `(size * 1.45).round()`
     /// tall line box whose top is `y`; returns the rendered advance in dp.
     pub fn text_clipped(

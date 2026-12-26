@@ -1142,7 +1142,6 @@ impl Launcher {
         ui.draw_theme_background(0.0, 0.0, w, h, &active_th);
 
         // ---- Top Header Bar (brand lockup ... account pill) ----
-        ui.sunrise_logo(18.0, 12.0, 28.0);
         let account_name = self
             .login
             .profile
@@ -1150,11 +1149,11 @@ impl Launcher {
             .unwrap_or_else(|| self.catalog.config.name.clone());
         let account_text_w = ui.measure(Face::Medium, 13.5, &account_name).min(136.0);
         let pill_w = (account_text_w + 64.0).clamp(114.0, 204.0);
-        let pill_x = (w - 18.0 - pill_w).max(190.0);
+        let pill_x = 18.0;
         let pill_y = 11.0;
         let pill_h = 36.0;
 
-        let eq_btn_rect = [pill_x - 44.0, pill_y, 36.0, pill_h];
+        let eq_btn_rect = [pill_x + pill_w + 8.0, pill_y, 36.0, pill_h];
         ui.rounded(
             eq_btn_rect[0],
             eq_btn_rect[1],
@@ -1180,17 +1179,15 @@ impl Launcher {
         );
         self.targets.push((eq_btn_rect, Action::OpenControlEditor));
 
-        let brand_w = (eq_btn_rect[0] - 66.0).max(70.0);
-        ui.text(Face::SemiBold, 16.0, 54.0, 10.0, my3_text(), "Starling");
-        let fitted_version = ui.fit_text(Face::Regular, 11.0, &self.app_version, brand_w);
-        ui.text(
+        let brand_w = ui.measure(Face::SemiBold, 16.0, "Starling").max(ui.measure(
             Face::Regular,
             11.0,
-            54.0,
-            30.0,
-            my3_muted(),
-            &fitted_version,
-        );
+            "Zaltrust",
+        ));
+        let brand_x = w - 18.0 - brand_w;
+        ui.sunrise_logo(brand_x - 36.0, 12.0, 28.0);
+        ui.text(Face::SemiBold, 16.0, brand_x, 10.0, my3_text(), "Starling");
+        ui.text(Face::Regular, 11.0, brand_x, 30.0, my3_muted(), "Zaltrust");
 
         // Top-right Account Selector Pill with circular avatar head, username, and chevron.
         ui.rounded(pill_x, pill_y, pill_w, pill_h, pill_h * 0.5, my3_surface());
@@ -1226,24 +1223,18 @@ impl Launcher {
         self.targets
             .push(([pill_x, pill_y, pill_w, pill_h], Action::Account));
 
-        // ---- Left Vertical Navigation Rail + Smooth Gliding Active Pill ----
-        let sidebar_w = if w < 560.0 { 136.0 } else { 184.0 };
-        ui.rounded(
-            sidebar_w,
-            56.0,
-            1.0,
-            (h - 68.0).max(10.0),
-            0.0,
-            my3_border(),
-        );
-        let nav_start_y = 62.0;
-        let nav_step = ((h - nav_start_y - 14.0) / 6.0).clamp(36.0, 48.0);
-        let nav_h = (nav_step - 5.0).clamp(32.0, 41.0);
+        // ---- Dock mengambang di tengah bawah ----
+        let count = Page::ALL.len() as f32;
+        let dock_w = (w - 24.0).min(count * 104.0 + 8.0);
+        let dock_x = (w - dock_w) * 0.5;
+        let dock_y = h - 90.0;
+        let item_w = (dock_w - 8.0) / count;
         let selected_idx = Page::ALL
             .iter()
             .position(|p| *p == self.catalog.page)
             .unwrap_or(0);
-        let target_nav_y = nav_start_y + selected_idx as f32 * nav_step;
+        // nav_pill_y dipakai sebagai posisi horizontal pill
+        let target_nav_x = dock_x + 4.0 + selected_idx as f32 * item_w;
         let has_any_modal = self.catalog.project_modal.is_some()
             || self.catalog.fm_modal.is_some()
             || self.chooser.is_some()
@@ -1253,53 +1244,54 @@ impl Launcher {
         self.anim.step(
             self.catalog.page,
             self.catalog.settings_category,
-            target_nav_y,
+            target_nav_x,
             has_any_modal,
             self.catalog.sections,
         );
-
-        // Draw gliding MY3 active indicator pill
+        ui.rounded(dock_x, dock_y, dock_w, 48.0, 24.0, my3_surface());
+        ui.border(dock_x, dock_y, dock_w, 48.0, 24.0, my3_border());
         ui.rounded(
-            10.0,
             self.anim.nav_pill_y,
-            sidebar_w - 20.0,
-            nav_h,
-            nav_h * 0.5,
+            dock_y + 4.0,
+            item_w,
+            40.0,
+            20.0,
             my3_nav_active(),
         );
-
         for (i, page) in Page::ALL.iter().enumerate() {
-            let nx = 10.0;
-            let ny = nav_start_y + i as f32 * nav_step;
-            let nw = sidebar_w - 20.0;
-            let selected = *page == self.catalog.page;
-            let fg = if selected { my3_text() } else { my3_muted() };
+            let nx = dock_x + 4.0 + i as f32 * item_w;
+            let fg = if *page == self.catalog.page {
+                my3_text()
+            } else {
+                my3_muted()
+            };
             ui.icon(
                 page_icon(*page),
-                nx + 14.0,
-                ny + (nav_h - 17.0) * 0.5,
-                17.0,
+                nx + (item_w - 16.0) * 0.5,
+                dock_y + 8.0,
+                16.0,
                 fg,
             );
-            let label = ui.fit_text(Face::Medium, 13.5, page.name(), nw - 42.0);
-            ui.text(
+            ui.centered_fit(
                 Face::Medium,
-                13.5,
-                nx + 39.0,
-                ny + (nav_h - 19.0) * 0.5,
+                10.5,
+                [nx + 2.0, dock_y + 26.0, item_w - 4.0, 15.0],
                 fg,
-                &label,
+                page.name(),
             );
             self.targets
-                .push(([nx, ny, nw, nav_h], Action::Page(*page)));
+                .push(([nx, dock_y + 4.0, item_w, 40.0], Action::Page(*page)));
         }
 
         // ---- Main Content Area (with smooth slide transition offset) ----
-        let content_x = sidebar_w + 22.0;
-        let content_w = (w - content_x - 22.0).max(160.0);
+        let content_x = 22.0;
+        let content_w = (w - 44.0).max(160.0);
         let compact = content_w < 430.0;
         let page = self.catalog.page;
         let slide_y = self.anim.page_slide;
+        let full_h = h;
+        let h = full_h - 84.0;
+        ui.h = h;
 
         // When any catalog item (Mod, Pack, Shader) is downloading/installing, take the entire
         // middle screen to show the MY3 downloading view with Speed, ETA, and Steps.
@@ -1428,8 +1420,18 @@ impl Launcher {
                 );
             } else {
                 let card_y = 66.0 + slide_y;
-                let card_h = (h - 178.0).clamp(220.0, 280.0);
+                let card_h = (full_h - 164.0).max(180.0);
                 ui.rounded(content_x, card_y, content_w, card_h, 20.0, my3_surface());
+                draw_home_bg(&mut ui, [content_x, card_y, content_w, card_h], 20.0);
+                // lapisan gelap tipis supaya teks tetap terbaca
+                ui.rounded(
+                    content_x,
+                    card_y,
+                    content_w,
+                    card_h,
+                    20.0,
+                    color::hex(0x000000, 80),
+                );
                 ui.border(content_x, card_y, content_w, card_h, 20.0, my3_border());
 
                 ui.text(
@@ -1451,7 +1453,7 @@ impl Launcher {
                     14.0,
                     content_x + 22.0,
                     card_y + 52.0,
-                    my3_muted(),
+                    color::hex(0xFFFFFF, 255),
                     &format!(
                         "Minecraft 26.3 • Profile {} • {}",
                         self.catalog.config.profile + 1,
@@ -1459,15 +1461,16 @@ impl Launcher {
                     ),
                 );
 
-                let btn_y = (h - 92.0).max(card_y + card_h + 12.0);
-                let play_w = content_w.min(256.0);
+                let btn_y = card_y + 90.0;
+                let btn_x = content_x + 22.0;
+                let play_w = (content_w - 44.0).min(256.0);
                 let is_launching = self.launching;
                 if is_launching {
                     let radius = 19.0;
-                    ui.rounded(content_x, btn_y, play_w, 46.0, radius, my3_accent_soft());
-                    ui.stroke_rounded(content_x, btn_y, play_w, 46.0, radius, 1.6, my3_accent());
+                    ui.rounded(btn_x, btn_y, play_w, 46.0, radius, my3_accent_soft());
+                    ui.stroke_rounded(btn_x, btn_y, play_w, 46.0, radius, 1.6, my3_accent());
                     let bar_w = (play_w - 28.0).max(40.0);
-                    let bar_x = content_x + 14.0;
+                    let bar_x = btn_x + 14.0;
                     let bar_y = btn_y + 34.0;
                     ui.rounded(bar_x, bar_y, bar_w, 5.0, 2.5, my3_track());
                     let sw = (bar_w * 0.36).clamp(24.0, bar_w);
@@ -1476,7 +1479,7 @@ impl Launcher {
                     ui.centered_fit(
                         Face::SemiBold,
                         15.0,
-                        [content_x + 12.0, btn_y + 4.0, play_w - 24.0, 26.0],
+                        [btn_x + 12.0, btn_y + 4.0, play_w - 24.0, 26.0],
                         my3_text(),
                         if installed {
                             "Starting Starling…"
@@ -1488,7 +1491,7 @@ impl Launcher {
                     button(
                         &mut ui,
                         &mut self.targets,
-                        [content_x, btn_y, play_w, 46.0],
+                        [btn_x, btn_y, play_w, 46.0],
                         if self.error.is_some() {
                             "Try again"
                         } else if installed {
@@ -1504,7 +1507,7 @@ impl Launcher {
                     button(
                         &mut ui,
                         &mut self.targets,
-                        [content_x + play_w + 12.0, btn_y, 134.0, 46.0],
+                        [btn_x + play_w + 12.0, btn_y, 134.0, 46.0],
                         &format!("Profile {} v", self.catalog.config.profile + 1),
                         Action::Profile,
                         false,
@@ -1938,6 +1941,8 @@ impl Launcher {
         // Bottom status strip when not in a full-screen progress dialog.
         let in_progress_dialog = (page == Page::Play && self.worker.is_some())
             || (self.catalog.downloading.is_some() && self.catalog.busy());
+        let h = full_h;
+        ui.h = h;
         if !in_progress_dialog {
             // The project's links (Discord, GitHub) at the bottom right of Play and Settings.
             let links = page == Page::Play
@@ -7137,4 +7142,29 @@ fn wrap_text_lines(ui: &Ui, face: Face, size: f32, text: &str, max_w: f32) -> Ve
         lines.push("No additional description available.".into());
     }
     lines
+}
+
+/// Gambar latar kartu Play, dipotong mengikuti rasio kartu dengan sudut membulat.
+fn draw_home_bg(ui: &mut Ui, rect: [f32; 4], radius: f32) {
+    static SOURCE: std::sync::OnceLock<Option<image::RgbaImage>> = std::sync::OnceLock::new();
+    let Some(src) = SOURCE.get_or_init(|| {
+        image::load_from_memory(include_bytes!("home_bg.jpg"))
+            .ok()
+            .map(|i| i.to_rgba8())
+    }) else {
+        return;
+    };
+    let [x, y, w, h] = rect;
+    let out_w = 640u32;
+    let out_h = ((out_w as f32 * h / w).round() as u32).clamp(1, 640);
+    let key = format!("home-bg-{out_h}");
+    ui.cover_image(
+        &key,
+        src.as_raw(),
+        src.dimensions(),
+        out_w,
+        out_h,
+        radius * out_w as f32 / w,
+        [x, y, w, h],
+    );
 }
